@@ -36,7 +36,9 @@ def spm_combinations(Nu) -> np.ndarray:
     """
     if _is_cell_nu(Nu):
         if isinstance(Nu, np.ndarray) and Nu.dtype == object:
-            cells = [np.asarray(Nu.flat[i]).reshape(1, -1) for i in range(Nu.size)]
+            # MATLAB Nu{j} uses column-major cell linear indexing (numel order).
+            flat_f = Nu.ravel(order="F")
+            cells = [np.asarray(flat_f[i]).reshape(1, -1) for i in range(Nu.size)]
         else:
             cells = [
                 np.asarray(x, dtype=np.float64).reshape(1, -1) for x in Nu

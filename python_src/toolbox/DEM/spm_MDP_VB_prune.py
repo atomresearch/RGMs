@@ -56,7 +56,8 @@ def spm_MDP_VB_prune(qA, pA=None, f=0, T=0, pC=None, OPT="MI"):
         rA = pA
 
     # retain reduced priors and posteriors if outwith Occam's window
-    F, sA, _ = spm_MDP_log_evidence(qA, pA, rA)
+    # MATLAB: [F,sA] = spm_MDP_log_evidence(qA,pA,rA);  (nargout < 3)
+    F, sA = spm_MDP_log_evidence(qA, pA, rA)
 
     if T or str(OPT).lower() == "simple":
 

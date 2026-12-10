@@ -63,7 +63,8 @@ def _build_mi_causal_snap(mdp: list[dict[str, Any]], o: int) -> MiCausalSnap:
                 else:
                     col_max = np.max(slab, axis=1)
                 i = int(np.argmax(col_max))
-                j = int(col_max[i])
+                # MATLAB: [j,i] = max(...); B(i,s,u) = j;  (j is the max value, not int())
+                j = float(col_max[i])
                 b[i, s - 1, u - 1] = j
 
     b_ambig = np.array(b, copy=True)

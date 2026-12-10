@@ -65,6 +65,7 @@ def _cell_get(A, i):
 
 def _cell_set(A, i, value):
     if isinstance(A, np.ndarray):
-        A.ravel(order="F")[i] = value
+        # Must write the real container: ravel(order="F") on C-order arrays is a copy.
+        A[np.unravel_index(i, A.shape, order="F")] = value
     else:
         A[i] = value

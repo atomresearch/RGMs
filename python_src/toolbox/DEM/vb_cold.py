@@ -214,17 +214,21 @@ def vb_refresh_child_bundle_mutable(
 
             if callable(qa_mg) and not isinstance(qa_mg, (np.ndarray, np.generic)):
                 qa_ws = qa_mg
+                A_ws = qa_mg
             else:
+                # MATLAB ~473–490: qa/pa stay Dirichlet counts; A = spm_norm(qa).
                 qa_ws = np.asarray(qa_mg, dtype=np.float64)
                 if not qa_ws.flags.writeable:
                     qa_ws = np.asarray(qa_mg, dtype=np.float64).copy(order="F")
-                _spm_norm_inplace(qa_ws)
+                A_ws = _spm_norm(qa_ws.copy(order="F"))
                 if "A" in md:
                     Agf = md["A"][g_idx]
                     Agf = Agf[0] if isinstance(Agf, list) and len(Agf) == 1 else Agf
                     if isinstance(Agf, np.ndarray) and Agf.dtype == bool:
-                        qa_ws = qa_ws.astype(bool)
-            if "a" in md:
+                        A_ws = A_ws.astype(bool)
+            if "a" in md and not (
+                callable(qa_ws) and not isinstance(qa_ws, (np.ndarray, np.generic))
+            ):
                 slot = md["a"][g_idx]
                 if isinstance(slot, list) and len(slot) == 1:
                     slot[0] = qa_ws
@@ -235,14 +239,18 @@ def vb_refresh_child_bundle_mutable(
             if callable(qa_ws) and not isinstance(qa_ws, (np.ndarray, np.generic)):
                 bundle["A"][m][g_idx] = qa_ws
             elif "A" in md:
-                bundle["A"][m][g_idx] = _vb_workspace_A_like_mdp_shape(qa_ws, md["A"][g_idx])
+                bundle["A"][m][g_idx] = _vb_workspace_A_like_mdp_shape(A_ws, md["A"][g_idx])
             elif "a" in md:
-                bundle["A"][m][g_idx] = _vb_workspace_A_like_mdp_shape(qa_ws, md["a"][g_idx])
+                bundle["A"][m][g_idx] = _vb_workspace_A_like_mdp_shape(A_ws, md["a"][g_idx])
             else:
-                bundle["A"][m][g_idx] = qa_ws
+                bundle["A"][m][g_idx] = A_ws
 
             if _any_u_factor_cols(U_arr, f_parents):
-                bundle["K"][m][g_idx] = _spm_hnorm(qa_ws)
+                # MATLAB ~507: K = spm_hnorm(A{m,g}) at cold (normalized A).
+                if not (callable(A_ws) and not isinstance(A_ws, (np.ndarray, np.generic))):
+                    bundle["K"][m][g_idx] = _spm_hnorm(
+                        np.asarray(A_ws, dtype=np.float64).copy(order="F")
+                    )
                 if "a" in md:
                     bundle["W"][m][g_idx] = _spm_wnorm(qa_ws)
 

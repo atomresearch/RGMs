@@ -25,6 +25,16 @@ def spm_unvec(vX, *varargin):
 def _unvec_one(vX, X):
     # reshape numerical arrays
     if _isnumeric(X) or _islogical(X):
+        # MATLAB matrix path: X(:) = vX keeps sparse templates sparse.
+        if sparse.issparse(X):
+            n = int(np.prod(X.shape))
+            vals = np.asarray(full(vX[:n])).ravel(order="F")
+            dense = np.reshape(vals, X.shape, order="F")
+            out = sparse.csc_matrix(dense)
+            fmt = X.getformat() if hasattr(X, "getformat") else "csc"
+            if fmt != "csc":
+                out = out.asformat(fmt)
+            return out, vX[n:]
         X = _template_array(X)
         n = X.size
         X = np.array(X, copy=True)
@@ -191,7 +201,8 @@ def _cell_get(X, i):
 
 def _cell_set(X, i, value):
     if isinstance(X, np.ndarray):
-        X.ravel(order="F")[i] = value
+        # Must write the real container: ravel(order="F") on C-order arrays is a copy.
+        X[np.unravel_index(i, X.shape, order="F")] = value
     elif len(X) > 0 and all(isinstance(row, list) for row in X):
         n = len(X)
         row = i % n

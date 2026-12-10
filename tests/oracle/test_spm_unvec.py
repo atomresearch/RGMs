@@ -1,6 +1,8 @@
 import numpy as np
+from scipy import sparse
 
 from python_src.spm_unvec import spm_unvec
+from python_src.spm_vec import spm_vec
 from tests.helpers.compare import assert_matlab_match
 
 
@@ -65,3 +67,25 @@ def _assert_cell_item_match(eng, matlab_expr, python_item):
     if matlab_size == (1, 1):
         python_item = np.asarray(python_item).reshape(-1, order="F")[0]
     assert_matlab_match(eng.eval(matlab_expr), python_item)
+
+
+def test_spm_unvec_object_cell_2x2_writeback():
+    """Issue #8: unvec writes must land in multidimensional object cells."""
+    for order in ("C", "F"):
+        cells = np.empty((2, 2), dtype=object, order=order)
+        for index in np.ndindex(cells.shape):
+            cells[index] = np.array([[1.0], [3.0]])
+        out = spm_unvec(np.arange(11.0, 19.0), cells)
+        np.testing.assert_array_equal(
+            spm_vec(out).ravel(),
+            np.arange(11.0, 19.0),
+        )
+
+
+def test_spm_unvec_sparse_template_retains_sparse():
+    """Issue #11: sparse numeric templates stay sparse (MATLAB X(:) = vX)."""
+    template = sparse.csc_matrix(np.eye(2))
+    values = np.array([[2.0], [0.0], [0.0], [3.0]])
+    result = spm_unvec(values, template)
+    np.testing.assert_array_equal(spm_vec(result), values)
+    assert sparse.issparse(result)

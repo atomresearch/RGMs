@@ -45,3 +45,14 @@ def test_spm_dir_norm_cell_oracle(eng):
 
     assert_matlab_match(eng.eval("Y_spm_dir_norm{1}"), A_python_norm[0])
     assert_matlab_match(eng.eval("Y_spm_dir_norm{2}"), A_python_norm[1])
+
+
+def test_spm_dir_norm_object_cell_2x2_writeback():
+    """Issue #8: multidimensional object cells must receive normalized writes."""
+    for order in ("C", "F"):
+        cells = np.empty((2, 2), dtype=object, order=order)
+        for index in np.ndindex(cells.shape):
+            cells[index] = np.array([[1.0], [3.0]])
+        out = spm_dir_norm(cells)
+        np.testing.assert_allclose(np.asarray(out[0, 0]).ravel(), [0.25, 0.75])
+        np.testing.assert_allclose(np.asarray(out[1, 1]).ravel(), [0.25, 0.75])

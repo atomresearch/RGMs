@@ -802,20 +802,22 @@ def vb_orchestrator_active_learning_in_loop(
             qa_new = np.asarray(qa_arr + da, dtype=np.float64)
             if not qa_new.flags.writeable:
                 qa_new = np.asarray(qa_arr + da, dtype=np.float64).copy(order="F")
-            _spm_norm_inplace(qa_new)
+            # MATLAB ~1420–1432: qa stays unnormalized counts; A = spm_norm(qa).
+            # Copy before norm: _spm_norm may alias a writeable float64 array.
+            A_from_qa = _spm_norm(qa_new.copy(order="F"))
             if "A" in md:
                 Agf = md["A"][g_idx]
                 Agf = Agf[0] if isinstance(Agf, list) and len(Agf) == 1 else Agf
                 if isinstance(Agf, np.ndarray) and Agf.dtype == bool:
-                    qa_new = qa_new.astype(bool)
+                    A_from_qa = A_from_qa.astype(bool)
             if isinstance(qa_slot, list) and len(qa_slot) == 1:
                 qa_slot[0] = qa_new
             else:
                 bundle["qa"][mi][g_idx] = qa_new
             qa_a = (
-                _vb_workspace_A_like_mdp_shape(qa_new, md["A"][g_idx])
+                _vb_workspace_A_like_mdp_shape(A_from_qa, md["A"][g_idx])
                 if "A" in md
-                else qa_new
+                else A_from_qa
             )
             A_slot = bundle["A"][mi][g_idx]
             if isinstance(A_slot, list) and len(A_slot) == 1:
@@ -823,7 +825,8 @@ def vb_orchestrator_active_learning_in_loop(
             else:
                 bundle["A"][mi][g_idx] = qa_a
             bundle["W"][mi][g_idx] = _spm_wnorm(qa_new)
-            bundle["K"][mi][g_idx] = _spm_hnorm(qa_new)
+            # _spm_hnorm -> _spm_norm may mutate its argument; protect stored counts.
+            bundle["K"][mi][g_idx] = _spm_hnorm(qa_new.copy(order="F"))
 
     if "b" in md and t_m > 1:
         ws = ws_require(bundle)
@@ -848,7 +851,7 @@ def vb_orchestrator_active_learning_in_loop(
                 qb_slot[0] = qb_new
             else:
                 bundle["qb"][mi][f_idx] = qb_new
-            B_norm = _spm_norm(qb_new)
+            B_norm = _spm_norm(qb_new.copy(order="F"))
             if "B" in md:
                 Bgf = md["B"][f_idx]
                 Bgf = Bgf[0] if isinstance(Bgf, list) and len(Bgf) == 1 else Bgf

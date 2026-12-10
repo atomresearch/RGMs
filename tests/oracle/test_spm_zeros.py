@@ -1,6 +1,8 @@
 import matlab
 import numpy as np
+from scipy import sparse
 
+from python_src.spm_vec import spm_vec
 from python_src.spm_zeros import spm_zeros
 from tests.helpers.compare import assert_matlab_match
 
@@ -45,3 +47,21 @@ def test_spm_zeros_struct_oracle(eng):
     assert set(Y_python) == {"a", "b"}
     assert_matlab_match(eng.eval("Y_spm_zeros.a"), Y_python["a"])
     assert_matlab_match(eng.eval("Y_spm_zeros.b"), Y_python["b"])
+
+
+def test_spm_zeros_object_cell_2x2_writeback():
+    """Issue #8: zeros through unvec must update multidimensional object cells."""
+    for order in ("C", "F"):
+        cells = np.empty((2, 2), dtype=object, order=order)
+        for index in np.ndindex(cells.shape):
+            cells[index] = np.array([[1.0], [3.0]])
+        out = spm_zeros(cells)
+        np.testing.assert_array_equal(spm_vec(out).ravel(), np.zeros(8))
+
+
+def test_spm_zeros_sparse_template_retains_sparse():
+    """Issue #11: spm_zeros inherits sparse retention from spm_unvec."""
+    template = sparse.csc_matrix(np.eye(2))
+    zero = spm_zeros(template)
+    np.testing.assert_array_equal(spm_vec(zero), np.zeros((4, 1)))
+    assert sparse.issparse(zero)

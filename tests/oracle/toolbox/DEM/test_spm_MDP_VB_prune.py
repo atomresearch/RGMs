@@ -5,7 +5,19 @@ import numpy as np
 import pytest
 
 from python_src.toolbox.DEM.spm_MDP_VB_prune import spm_MDP_VB_prune
+from python_src.toolbox.DEM.spm_MDP_log_evidence import spm_MDP_log_evidence
 from tests.helpers.compare import assert_matlab_match
+
+
+def test_spm_MDP_VB_prune_mi_and_simple_complete_without_unpack_error():
+    """Issue #7: prune must unpack two log-evidence outputs (MATLAB [F,sA])."""
+    q = np.array([[4.0, 1.0], [1.0, 4.0]])
+    p = np.ones_like(q)
+    assert len(spm_MDP_log_evidence(q, p, p)) == 2
+    q_mi, p_mi = spm_MDP_VB_prune(q.copy())
+    assert q_mi.shape == q.shape and p_mi.shape == q.shape
+    q_s, p_s = spm_MDP_VB_prune(q.copy(), OPT="SIMPLE")
+    assert q_s.shape == q.shape and p_s.shape == q.shape
 
 
 def test_spm_MDP_VB_prune_default_mi_oracle(dem_eng):

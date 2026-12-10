@@ -5,9 +5,10 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from python_src.toolbox.DEM.spm_RDP_MI import spm_RDP_MI
+from python_src.toolbox.DEM.spm_RDP_MI import _build_mi_causal_snap, spm_RDP_MI
 from tests.oracle.toolbox.DEM.test_DEM_AtariIII_entry8 import (
     _assert_mdp_full_equal,
     _pull_mdp_from_matlab,
@@ -15,6 +16,30 @@ from tests.oracle.toolbox.DEM.test_DEM_AtariIII_entry8 import (
 from tests.oracle.toolbox.DEM.test_DEM_AtariIII_entry10 import (
     _matlab_build_entry10_training_end_boundary,
 )
+
+
+def _mi_fractional_model(scale: float):
+    b = np.zeros((2, 2, 2))
+    b[:, 0, 1] = np.array([1.0, 3.0]) * scale
+    b[:, 1, 0] = np.array([2.0, 0.0]) * scale
+    return [
+        {"sB": [1, 2], "id": {"D": [[1], [1]], "E": [[2], [2]]}},
+        {
+            "a": [np.eye(2), np.eye(2)],
+            "b": [b],
+            "sB": [1],
+            "id": {"A": [[1], [1]]},
+        },
+    ]
+
+
+def test_spm_RDP_MI_fractional_ambiguous_transition_keeps_max_value():
+    """Issue #9: ambiguous fill must retain float max (not int truncation)."""
+    control = _build_mi_causal_snap(_mi_fractional_model(1.0), 1)
+    np.testing.assert_array_equal(control.B_ambig[:, 0, 0], [0.0, 3.0])
+    result = _build_mi_causal_snap(_mi_fractional_model(0.25), 1)
+    np.testing.assert_array_equal(result.B_ambig[:, 0, 0], [0.0, 0.75])
+    np.testing.assert_allclose(result.B_norm[:, 0, 0], [0.0, 1.0])
 
 
 @pytest.fixture

@@ -43,3 +43,16 @@ def test_spm_combinations_single_factor_oracle(eng):
     m = _matlab_eval_matrix(eng, "spm_combinations([5])")
     u = spm_combinations([5])
     assert_matlab_match(m, u)
+
+
+def test_spm_combinations_object_cell_2x2_fortran_order():
+    """Issue #10: multidimensional object cells use MATLAB column-major linear order."""
+    cells = np.empty((2, 2), dtype=object)
+    cells[0, 0] = np.array([10.0])
+    cells[1, 0] = np.array([20.0])
+    cells[0, 1] = np.array([30.0])
+    cells[1, 1] = np.array([40.0])
+    actual = spm_combinations(cells)
+    expected = spm_combinations(list(cells.ravel(order="F")))
+    np.testing.assert_array_equal(actual, expected)
+    np.testing.assert_array_equal(actual, np.array([[10.0, 20.0, 30.0, 40.0]]))
