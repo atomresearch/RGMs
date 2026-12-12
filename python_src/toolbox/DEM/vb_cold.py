@@ -234,8 +234,13 @@ def vb_refresh_child_bundle_mutable(
                     slot[0] = qa_ws
                 else:
                     md["a"][g_idx] = qa_ws
-            bundle["pa"][m][g_idx] = qa_ws
-            bundle["qa"][m][g_idx] = qa_ws
+            # Distinct pa vs qa (MATLAB value/COW); qa+=da must not move pa.
+            if callable(qa_ws) and not isinstance(qa_ws, (np.ndarray, np.generic)):
+                bundle["pa"][m][g_idx] = qa_ws
+                bundle["qa"][m][g_idx] = qa_ws
+            else:
+                bundle["pa"][m][g_idx] = np.asarray(qa_ws, dtype=np.float64).copy(order="F")
+                bundle["qa"][m][g_idx] = qa_ws
             if callable(qa_ws) and not isinstance(qa_ws, (np.ndarray, np.generic)):
                 bundle["A"][m][g_idx] = qa_ws
             elif "A" in md:
@@ -263,9 +268,14 @@ def vb_refresh_child_bundle_mutable(
                 Bg = Bg[0] if isinstance(Bg, list) and len(Bg) == 1 else Bg
                 qb_m = _vb_as_float64_array(Bg) * 512.0
 
-            bundle["qb"][m][f_idx] = qb_m
-            bundle["pb"][m][f_idx] = qb_m
-            B_norm = _spm_norm(qb_m)
+            if isinstance(qb_m, np.ndarray) and np.issubdtype(qb_m.dtype, np.number):
+                bundle["qb"][m][f_idx] = qb_m
+                bundle["pb"][m][f_idx] = np.asarray(qb_m, dtype=np.float64).copy(order="F")
+                B_norm = _spm_norm(np.asarray(qb_m, dtype=np.float64).copy(order="F"))
+            else:
+                bundle["qb"][m][f_idx] = qb_m
+                bundle["pb"][m][f_idx] = qb_m
+                B_norm = _spm_norm(qb_m)
             if "B" in md:
                 Bgf = md["B"][f_idx]
                 Bgf = Bgf[0] if isinstance(Bgf, list) and len(Bgf) == 1 else Bgf

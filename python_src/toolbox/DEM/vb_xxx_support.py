@@ -5586,39 +5586,51 @@ def _vb_tensors_through_H(
                         else:
                             qa_mg = Ag_col
 
-            # MATLAB ~482–486: ``pa{m,g}=qa{m,g}`` then ``A{m,g}=spm_norm(qa{m,g})`` in place.
-            # ``spm_norm`` / ``spm_hnorm`` pass non-numeric (handles) through / return [].
+            # MATLAB ~473–508: qa/pa stay Dirichlet counts; A = spm_norm(qa) only.
+            # Do not inplace-norm into qa or write probabilities back into MDP.a.
             if callable(qa_mg) and not isinstance(qa_mg, (np.ndarray, np.generic)):
                 qa_ws = qa_mg
+                A_ws = qa_mg
             else:
                 qa_ws = np.asarray(qa_mg, dtype=np.float64)
                 if not qa_ws.flags.writeable:
                     qa_ws = np.asarray(qa_mg, dtype=np.float64).copy(order="F")
-                _spm_norm_inplace(qa_ws)
+                A_ws = _spm_norm(qa_ws.copy(order="F"))
                 if "A" in md:
                     Agf = md["A"][g_idx]
                     Agf = Agf[0] if isinstance(Agf, list) and len(Agf) == 1 else Agf
                     if isinstance(Agf, np.ndarray) and Agf.dtype == bool:
-                        qa_ws = qa_ws.astype(bool)
-            if "a" in md:
+                        A_ws = A_ws.astype(bool)
+            if "a" in md and not (
+                callable(qa_ws) and not isinstance(qa_ws, (np.ndarray, np.generic))
+            ):
                 slot = md["a"][g_idx]
                 if isinstance(slot, list) and len(slot) == 1:
                     slot[0] = qa_ws
                 else:
                     md["a"][g_idx] = qa_ws
-            pa_t[m][g_idx] = qa_ws
-            qa_t[m][g_idx] = qa_ws
+            # MATLAB pa{m,g}=qa{m,g} is value/COW: keep a distinct array so qa+=da does not move pa.
+            if callable(qa_ws) and not isinstance(qa_ws, (np.ndarray, np.generic)):
+                pa_t[m][g_idx] = qa_ws
+                qa_t[m][g_idx] = qa_ws
+            else:
+                pa_t[m][g_idx] = np.asarray(qa_ws, dtype=np.float64).copy(order="F")
+                qa_t[m][g_idx] = qa_ws
             if callable(qa_ws) and not isinstance(qa_ws, (np.ndarray, np.generic)):
                 A_t[m][g_idx] = qa_ws
             elif "A" in md:
-                A_t[m][g_idx] = _vb_workspace_A_like_mdp_shape(qa_ws, md["A"][g_idx])
+                A_t[m][g_idx] = _vb_workspace_A_like_mdp_shape(A_ws, md["A"][g_idx])
             elif "a" in md:
-                A_t[m][g_idx] = _vb_workspace_A_like_mdp_shape(qa_ws, md["a"][g_idx])
+                A_t[m][g_idx] = _vb_workspace_A_like_mdp_shape(A_ws, md["a"][g_idx])
             else:
-                A_t[m][g_idx] = qa_ws
+                A_t[m][g_idx] = A_ws
 
             if _any_u_factor_cols(U_arr, f_parents):
-                K_t[m][g_idx] = _spm_hnorm(qa_ws)
+                # MATLAB ~507: cold K = spm_hnorm(A); W from count qa when a present.
+                if not (callable(A_ws) and not isinstance(A_ws, (np.ndarray, np.generic))):
+                    K_t[m][g_idx] = _spm_hnorm(
+                        np.asarray(A_ws, dtype=np.float64).copy(order="F")
+                    )
                 if "a" in md:
                     W_t[m][g_idx] = _spm_wnorm(qa_ws)
 
@@ -5649,10 +5661,15 @@ def _vb_tensors_through_H(
                 Bg = Bg[0] if isinstance(Bg, list) and len(Bg) == 1 else Bg
                 qb_m = _vb_as_float64_array(Bg) * 512.0
 
-            qb_t[m][f_idx] = qb_m
-            pb_t[m][f_idx] = qb_m
-
-            B_norm = _spm_norm(qb_m)
+            # Distinct pb vs qb; B = norm(copy of counts) so qb concentrations stay intact.
+            if isinstance(qb_m, np.ndarray) and np.issubdtype(qb_m.dtype, np.number):
+                qb_t[m][f_idx] = qb_m
+                pb_t[m][f_idx] = np.asarray(qb_m, dtype=np.float64).copy(order="F")
+                B_norm = _spm_norm(np.asarray(qb_m, dtype=np.float64).copy(order="F"))
+            else:
+                qb_t[m][f_idx] = qb_m
+                pb_t[m][f_idx] = qb_m
+                B_norm = _spm_norm(qb_m)
             if "B" in md:
                 Bgf = md["B"][f_idx]
                 Bgf = Bgf[0] if isinstance(Bgf, list) and len(Bgf) == 1 else Bgf
