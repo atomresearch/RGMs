@@ -151,13 +151,31 @@ def ws_alloc_from_bundle(bundle: dict[str, Any]) -> VbWorkspace:
     )
 
 
+def _legacy_cell_is_empty(raw: Any) -> bool:
+    """MATLAB ``isempty`` for a legacy Q/P/O cell: ``None`` / ``[]`` / size-0.
+
+    NumPy ``asarray(None, dtype=float64)`` is a size-1 ``nan`` scalar — must not
+    treat that as a filled column (DoorKey / empty ``O{g,t}`` footgun).
+    """
+    if raw is None:
+        return True
+    if isinstance(raw, (list, tuple)) and len(raw) == 0:
+        return True
+    if isinstance(raw, np.ndarray) and raw.size == 0:
+        return True
+    return False
+
+
 def _fill_from_legacy_list(
     dest: np.ndarray,
     legacy: list[Any],
     t_int: int,
 ) -> None:
     for t_idx in range(t_int):
-        col = np.asarray(legacy[t_idx], dtype=np.float64).reshape(-1)
+        raw = legacy[t_idx]
+        if _legacy_cell_is_empty(raw):
+            continue
+        col = np.asarray(raw, dtype=np.float64).reshape(-1)
         if col.size == 0:
             continue
         if dest.shape[0] < col.size:
@@ -174,11 +192,19 @@ def _fill_o_from_legacy_list(
     legacy: list[Any],
     t_int: int,
 ) -> None:
-    """Legacy ``O(m,g,:)`` into ``ws`` — columns longer than ``No(m,g)`` go to ``o_cell``."""
+    """Legacy ``O(m,g,:)`` into ``ws`` — columns longer than ``No(m,g)`` go to ``o_cell``.
+
+    Empty legacy cells (MATLAB ``O{g,t}=[]``) stay unassigned: do not write
+    ``asarray(None)→nan`` into the dense buffer.
+    """
     dest = ws.O[m][g]
     dim = int(dest.shape[0])
     for t_idx in range(t_int):
-        col = np.asarray(legacy[t_idx], dtype=np.float64).reshape(-1)
+        raw = legacy[t_idx]
+        if _legacy_cell_is_empty(raw):
+            ws.o_cell.pop((m, g, t_idx), None)
+            continue
+        col = np.asarray(raw, dtype=np.float64).reshape(-1)
         if col.size == 0:
             ws.o_cell.pop((m, g, t_idx), None)
             continue

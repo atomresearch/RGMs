@@ -352,7 +352,8 @@ def vb_orchestrator_generate_outcomes_if_options_o(
                 if o_idx < 0 or o_idx >= n_shell or o_idx >= n_o_rows:
                     continue
                 if float(md["o"][o_idx, t_idx]) != 0.0:
-                    if not _tensor_nonempty(ws_o_cell(ws, bundle, mi, o_idx, t_idx)):
+                    # MATLAB ~933–939: one-hot when realization set and O empty.
+                    if _o_slot_isempty_matlab(bundle, mi, o_idx, t_idx):
                         no_mo = int(bundle["No"][mi, o_idx])
                         oi = int(round(float(md["o"][o_idx, t_idx])))
                         if no_mo > 0 and oi > 0 and oi <= no_mo:
@@ -487,6 +488,29 @@ def vb_orchestrator_shared_probabilistic_outcomes(
             md["o"][g_idx, t_idx] = float(_spm_sample(po))
 
 
+def _o_slot_isempty_matlab(
+    bundle: dict[str, Any],
+    mi: int,
+    o_idx: int,
+    t_idx: int,
+) -> bool:
+    """MATLAB ``isempty(O{m,o,t})`` on optim legacy+workspace storage.
+
+    Legacy ``None``/``[]`` is empty (fidelity). Dense ``zeros(No,T)`` alloc and the
+    ``asarray(None)→nan`` hydrate footgun are also empty (no finite nonzero mass).
+    Generative soft ``O`` already on ``ws`` is nonempty and must not be overwritten.
+    """
+    O_m = bundle["O"][mi]
+    leg = O_m[o_idx][t_idx] if o_idx < len(O_m) else None
+    if _tensor_nonempty(leg):
+        return False
+    ws = ws_require(bundle)
+    wcol = np.asarray(ws_o_cell(ws, bundle, mi, o_idx, t_idx), dtype=np.float64).ravel()
+    if wcol.size > 0 and bool(np.any(np.isfinite(wcol) & (np.abs(wcol) > 0.0))):
+        return False
+    return True
+
+
 def _fill_O_empty_from_realized_o(
     models: list[dict[str, Any]],
     bundle: dict[str, Any],
@@ -498,7 +522,7 @@ def _fill_O_empty_from_realized_o(
     ws = ws_require(bundle)
     ng_m = len(ws.O[mi])
     for o_idx in range(ng_m):
-        if _tensor_nonempty(ws_o_cell(ws, bundle, mi, o_idx, t_idx)):
+        if not _o_slot_isempty_matlab(bundle, mi, o_idx, t_idx):
             continue
         if float(md["o"][o_idx, t_idx]) == 0.0:
             continue
